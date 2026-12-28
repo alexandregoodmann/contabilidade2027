@@ -1,5 +1,6 @@
 import express from 'express'
 import { transaction } from './db.js'
+import { buildForecast } from './forecast.js'
 import { ImportError, baseDescription, isValidDate, normalize } from './format.js'
 import { readStatement, withKeys } from './statement.js'
 
@@ -100,12 +101,39 @@ export function createApp(db) {
     res.json(db.prepare('SELECT * FROM categories ORDER BY name').all())
   })
 
-  app.post('/api/categories', (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
+  const readCategoryBody = (body, id = 0) => {
+    const { ignored = false, monthly_limit = null } = body ?? {}
+    const name = typeof body?.name === 'string' ? body.name.trim() : ''
     check(name && name.length <= 60, 'Informe um nome de até 60 caracteres.')
-    check(!db.prepare('SELECT 1 FROM categories WHERE name = ?').get(name), 'Essa categoria já existe.')
-    const { lastInsertRowid } = db.prepare('INSERT INTO categories (name) VALUES (?)').run(name)
+    check(typeof ignored === 'boolean', 'Valor inválido para fora dos totais.')
+    check(monthly_limit === null || (Number.isSafeInteger(monthly_limit) && monthly_limit > 0), 'O limite deve ser maior que zero.')
+    check(!db.prepare('SELECT 1 FROM categories WHERE name = ? AND id <> ?').get(name, id), 'Essa categoria já existe.')
+    return [name, Number(ignored), monthly_limit]
+  }
+
+  app.post('/api/categories', (req, res) => {
+    const { lastInsertRowid } = db.prepare('INSERT INTO categories (name, ignored, monthly_limit) VALUES (?, ?, ?)')
+      .run(...readCategoryBody(req.body))
     res.status(201).json({ id: Number(lastInsertRowid) })
+  })
+
+  app.put('/api/categories/:id', (req, res) => {
+    const category = db.prepare('SELECT id FROM categories WHERE id = ?').get(req.params.id)
+    if (!category) return res.status(404).json({ error: 'Categoria inexistente.' })
+    db.prepare('UPDATE categories SET name = ?, ignored = ?, monthly_limit = ? WHERE id = ?')
+      .run(...readCategoryBody(req.body, category.id), category.id)
+    res.status(204).end()
+  })
+
+  // Próximas 12 planilhas depois da base (sem ela, a última planilha com importação)
+  app.get('/api/forecast', (req, res) => {
+    const { sheet } = req.query
+    check(!sheet || isSheet(sheet), 'Planilha inválida.')
+    const rows = db.prepare(`
+      SELECT t.account_id, a.type, t.sheet, t.description, t.amount, t.fixed, t.import_key IS NULL AS manual
+      FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id
+      WHERE COALESCE(c.ignored, 0) = 0 ORDER BY t.id`).all()
+    res.json(buildForecast(rows, sheet || undefined))
   })
 
   app.get('/api/summary', (req, res) => {

@@ -176,3 +176,28 @@ test('resumo do dashboard: por conta, fixas, pendentes e comparação entre plan
   await api('PATCH', `/transactions/${entry.id}`, { category_id: transfer.id })
   assert.deepEqual((await get('')).pending, { total: 0, count: 0 })
 })
+
+test('categorias: edita nome, limite e fora dos totais', async (t) => {
+  const { api, upload } = await start(t)
+  await upload(content)
+  const { body: { id } } = await api('POST', '/categories', { name: 'Lazer', monthly_limit: 50000 })
+  const get = async () => (await api('GET', '/categories')).body.find((c) => c.id === id)
+  assert.deepEqual(await get(), { id, name: 'Lazer', ignored: 0, monthly_limit: 50000 })
+  assert.equal((await api('PUT', `/categories/${id}`, { name: 'LAZER', ignored: true, monthly_limit: null })).status, 204)
+  assert.deepEqual(await get(), { id, name: 'LAZER', ignored: 1, monthly_limit: null })
+  for (const bad of [{ name: ' ' }, { name: 'moradia' }, { monthly_limit: 0 }, { monthly_limit: 1.5 }, { monthly_limit: '5' }, { ignored: 1 }]) {
+    assert.equal((await api('PUT', `/categories/${id}`, { name: 'Lazer', ...bad })).status, 400)
+  }
+  assert.equal((await api('PUT', '/categories/999', { name: 'Y' })).status, 404)
+})
+
+test('previsão deixa de fora as categorias fora dos totais', async (t) => {
+  const { api } = await start(t)
+  const transfer = (await api('GET', '/categories')).body.find((c) => c.ignored)
+  const entry = { account_id: 1, sheet: '2027-01', date: '2027-01-01', description: 'Aluguel', amount: -7000, fixed: true }
+  await api('POST', '/transactions', entry)
+  await api('POST', '/transactions', { ...entry, description: 'Fatura', category_id: transfer.id })
+  const { body } = await api('GET', '/forecast?sheet=2027-01')
+  assert.deepEqual([body.months[0].sheet, body.months[0].fixed], ['2027-02', 7000])
+  assert.equal((await api('GET', '/forecast?sheet=2027-13')).status, 400)
+})

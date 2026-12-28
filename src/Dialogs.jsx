@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, monthName } from './api.js'
+import { amountText, api, money, monthName, parseAmount } from './api.js'
 import { CategoryOptions, STATUS, today } from './shared.jsx'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
@@ -117,11 +117,7 @@ export const AccountDialog = ({ account, onClose, onSaved }) => (
 export function EntryDialog({ accounts, account, sheet, categories, onClose, onSaved }) {
   return (
     <FormDialog title="Novo lançamento" onClose={onClose} onSubmit={async (f) => {
-      // aceita 1234,56 e 1.234,56
-      const text = f.get('amount').trim()
-      const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(text)
-      if (!m) throw new Error('Valor inválido. Use o formato 1.234,56.')
-      const cents = Number(m[1].replaceAll('.', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
+      const cents = parseAmount(f.get('amount'))
       await api('POST', '/transactions', {
         account_id: Number(f.get('account')), sheet: sheetFrom(f), status: f.get('status'), fixed: f.has('fixed'), date: f.get('date'), description: f.get('description'),
         amount: f.get('type') === 'expense' ? -cents : cents,
@@ -142,11 +138,36 @@ export function EntryDialog({ accounts, account, sheet, categories, onClose, onS
   )
 }
 
-export const CategoryDialog = ({ onClose, onSaved }) => (
-  <FormDialog title="Nova categoria" onClose={onClose} onSubmit={async (f) => {
-    await api('POST', '/categories', { name: f.get('name') })
+export const CategoriesDialog = ({ categories, onClose, onEdit }) => (
+  <Modal onClose={onClose}>
+    <h2>Categorias</h2>
+    <ul className="accounts">
+      {categories.map((c) => (
+        <li key={c.id}>
+          <span>{c.name}<small>{c.ignored ? 'Fora dos totais' : c.monthly_limit ? `Limite de ${money(c.monthly_limit)} por mês` : 'Sem limite'}</small></span>
+          <button aria-label={`Editar ${c.name}`} onClick={() => onEdit(c)}>Editar</button>
+        </li>
+      ))}
+    </ul>
+    <div className="actions">
+      <button onClick={onClose}>Fechar</button>
+      <button className="primary" onClick={() => onEdit(null)}>Nova categoria</button>
+    </div>
+  </Modal>
+)
+
+export const CategoryDialog = ({ category, onClose, onSaved }) => (
+  <FormDialog title={category ? 'Editar categoria' : 'Nova categoria'} onClose={onClose} onSubmit={async (f) => {
+    const limit = f.get('limit').trim()
+    const body = { name: f.get('name'), ignored: f.has('ignored'), monthly_limit: limit ? parseAmount(limit) : null }
+    await (category ? api('PUT', `/categories/${category.id}`, body) : api('POST', '/categories', body))
     onSaved()
   }}>
-    <label>Nome<input name="name" maxLength={60} required /></label>
+    <label>Nome<input name="name" maxLength={60} defaultValue={category?.name} required /></label>
+    <label>Limite por mês (R$)
+      <input name="limit" inputMode="decimal" placeholder="Sem limite" defaultValue={category?.monthly_limit ? amountText(category.monthly_limit) : ''} />
+    </label>
+    <label className="check"><input type="checkbox" name="ignored" defaultChecked={!!category?.ignored} /> Fora dos totais</label>
+    <small>Use “fora dos totais” para transferências entre contas próprias e pagamento de fatura. O limite não se aplica a essas categorias.</small>
   </FormDialog>
 )

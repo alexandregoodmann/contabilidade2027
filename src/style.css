@@ -119,3 +119,26 @@ i.expense { background: var(--expense); }
 .tooltip div { text-align: left; }
 details { margin-top: 8px; }
 summary { cursor: pointer; color: var(--ink-2); }
+
+.limits li { grid-template-columns: 150px 1fr 230px; padding: 4px 0; }
+.limits small { display: block; }
+.meter { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; }
+.meter span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.meter .over { background: var(--critical); }
+@media (max-width: 560px) {
+  .limits li { grid-template-columns: 1fr auto; }
+  .limits .meter { grid-row: 2; grid-column: 1 / -1; }
+}
+
+/* Previsão: cores próprias, porque azul e laranja já são receita e despesa */
+:root { --fixed: light-dark(#00b894, #00a888); --installments: light-dark(#f2a600, #d28e05); --card: light-dark(#ee7fac, #e24d8b); }
+path.fixed { fill: var(--fixed); }
+path.installments { fill: var(--installments); }
+path.card { fill: var(--card); }
+i.fixed { background: var(--fixed); }
+i.installments { background: var(--installments); }
+.legend i.card, .tooltip i.card { background: var(--card); border: 0; padding: 0; }
+line.income-line { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.legend i.income-line { height: 0; border-top: 2px dashed var(--ink); border-radius: 0; width: 16px; vertical-align: middle; }
+.legend { flex-wrap: wrap; }
+.filters .check { display: flex; align-items: center; gap: 8px; min-height: 36px; }

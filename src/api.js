@@ -14,6 +14,13 @@ export async function api(method, path, body) {
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 export const money = (cents) => brl.format(cents / 100)
+/** "1.234,56" ou "1234,56" -> centavos */
+export function parseAmount(text) {
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(text.trim())
+  if (!m) throw new Error('Valor inválido. Use o formato 1.234,56.')
+  return Number(m[1].replaceAll('.', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
+}
+export const amountText = (cents) => (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
 export const day = (iso) => iso.split('-').reverse().join('/')
 export function monthName(month) {
   const s = new Date(`${month}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })

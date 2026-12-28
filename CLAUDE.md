@@ -25,7 +25,7 @@ There is no linter. Requires Node 24+.
 - Import: `server/statement.js` detects the format and calls `csv.js`, `caixa-pdf.js` or `mercadopago-pdf.js`. Each returns rows oldest first.
 - Caixa PDFs are page images, so they go through OCR (`ocr.js`, tesseract.js with the language model from `node_modules`; nothing leaves the machine). OCR misreads digits: `reconcile` accepts amounts only if one of the readings fits the chain from SALDO ANTERIOR to the last balance, otherwise the whole file is refused. Do not loosen this to make a file import.
 
-- UI: `src/App.jsx` holds data loading and the Planilha/Conta filter shared by both pages, chosen by URL hash: `Dashboard.jsx` (tiles and charts, from `/api/summary`) and `Transactions.jsx` (table; its other filters and the sorting run in the browser, in `table.js`).
+- UI: `src/App.jsx` holds data loading and the Planilha/Conta filter shared by the first two pages, chosen by URL hash: `Dashboard.jsx` (tiles, charts and category limits, from `/api/summary`), `Transactions.jsx` (table; its other filters and the sorting run in the browser, in `table.js`) and `Forecast.jsx` (next 12 planilhas, from `/api/forecast`, with its own base planilha).
 
 ## Domain rules
 
@@ -39,6 +39,8 @@ There is no linter. Requires Node 24+.
 - Rows are inserted oldest first, so `id` breaks ties within the same second. For CSV, `server/csv.js` works out the file's order from the running balance and reports gaps in it. An invalid row rejects the whole file.
 - Rules match when the normalized description (uppercase, no accents) contains the pattern; the longest pattern wins. They run on import only.
 - Categories with `ignored = 1` (transfers between own accounts) are left out of income and expense totals. Card purchases count as expenses, so invoice payments must be in such a category or they count twice.
+- `categories.monthly_limit` is cents per planilha across all accounts, NULL for none. It only informs; nothing is blocked.
+- Forecast (`server/forecast.js`): per account, `fixed` entries of the latest planilha that has any repeat every month; installments (read from the description) run to their last one, even if marked fixed; other card purchases are a 3-planilha average, shown as an estimate. Imports never set `fixed`.
 - Invoices repeat the purchase date on every installment; installment k is dated k-1 months later.
 
 ## Data privacy

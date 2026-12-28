@@ -117,6 +117,11 @@ const MIGRATIONS = [
       ALTER TABLE transactions_new RENAME TO transactions;
     `)
   },
+
+  // Limite de gasto por planilha, em centavos; NULL = sem limite
+  (db) => {
+    db.exec('ALTER TABLE categories ADD COLUMN monthly_limit INTEGER CHECK (monthly_limit > 0)')
+  },
 ]
 
 export function openDb(path) {

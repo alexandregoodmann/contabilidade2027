@@ -4,9 +4,14 @@ export class ImportError extends Error {}
 export const normalize = (s) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/\s+/g, ' ').trim()
 
-const INSTALLMENT = / \(parcela \d+ de \d+\)$/i
+const INSTALLMENT = / \(parcela (\d+) de (\d+)\)$/i
 /** Descrição sem o número da parcela, para que a mesma compra siga a mesma regra. */
 export const baseDescription = (s) => s.replace(INSTALLMENT, '')
+/** "Loja (parcela 2 de 6)" -> { number: 2, total: 6 }; null se não for parcela */
+export function installmentOf(s) {
+  const m = INSTALLMENT.exec(s)
+  return m && { number: Number(m[1]), total: Number(m[2]) }
+}
 
 /** "-R$ 1.234,56" -> -123456 (centavos, inteiro) */
 export function parseMoney(text) {

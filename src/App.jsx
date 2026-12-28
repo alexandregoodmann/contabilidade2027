@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, money, monthName } from './api.js'
 import { Dashboard } from './Dashboard.jsx'
-import { AccountDialog, AccountsDialog, CategoryDialog, EntryDialog, ImportDialog } from './Dialogs.jsx'
+import { AccountDialog, AccountsDialog, CategoriesDialog, CategoryDialog, EntryDialog, ImportDialog } from './Dialogs.jsx'
+import { Forecast } from './Forecast.jsx'
 import { Transactions } from './Transactions.jsx'
 import { NO_FILTERS } from './table.js'
 
-const PAGES = { '#/': 'Dashboard', '#/lancamentos': 'Lançamentos' }
+const PAGES = { '#/': 'Dashboard', '#/lancamentos': 'Lançamentos', '#/previsao': 'Previsão' }
 const currentPage = () => (location.hash in PAGES ? location.hash : '#/')
 
 export default function App() {
   const [sheets, setSheets] = useState(null)
-  const [filter, setFilter] = useState({ sheet: '', account: '' }) // vale para as duas páginas
+  const [filter, setFilter] = useState({ sheet: '', account: '' }) // Dashboard e Lançamentos; a Previsão tem a própria base
   const [accounts, setAccounts] = useState([])
   const [categories, setCategories] = useState([])
   const [summary, setSummary] = useState(null)
@@ -19,7 +20,7 @@ export default function App() {
   const [filters, setFilters] = useState(NO_FILTERS) // só da página Lançamentos
   const [sort, setSort] = useState({ column: 'date', desc: true })
   const [notice, setNotice] = useState(null) // { text, error?, action? }
-  const [dialog, setDialog] = useState(null) // { kind, file?, account? }
+  const [dialog, setDialog] = useState(null) // { kind, file?, account?, category? }
   const latest = useRef(0)
 
   const load = useCallback(async (selected) => {
@@ -108,7 +109,7 @@ export default function App() {
         </nav>
         <div className="actions">
           <button onClick={() => setDialog({ kind: 'accounts' })}>Contas</button>
-          <button onClick={() => setDialog({ kind: 'category' })}>Nova categoria</button>
+          <button onClick={() => setDialog({ kind: 'categories' })}>Categorias</button>
           <button onClick={() => setDialog({ kind: 'entry' })}>Novo lançamento</button>
           <label className="button primary">
             Importar extrato ou fatura
@@ -128,6 +129,8 @@ export default function App() {
           <h2>Nenhum lançamento ainda</h2>
           <p className="muted">Importe o extrato da Caixa (CSV ou PDF), a fatura do Mercado Pago (PDF) ou crie um lançamento manual.</p>
         </section>
+      ) : page === '#/previsao' ? (
+        <Forecast sheets={sheets} revision={transactions} />
       ) : (
         <>
           <div className="filters">
@@ -145,7 +148,7 @@ export default function App() {
             </label>
           </div>
 
-          {page === '#/' ? <Dashboard summary={summary} /> : (
+          {page === '#/' ? <Dashboard summary={summary} categories={categories} filter={filter} /> : (
             <Transactions {...{ transactions, accounts, categories, filters, sort }} onFilters={setFilters} onSort={setSort}
               onUpdate={update} onCategorize={categorize} onRemove={remove} />
           )}
@@ -165,8 +168,11 @@ export default function App() {
         <EntryDialog accounts={accounts} account={filter.account} sheet={filter.sheet} categories={categories} onClose={() => setDialog(null)}
           onSaved={(sheet) => run(() => show(sheet))} />
       )}
+      {dialog?.kind === 'categories' && (
+        <CategoriesDialog categories={categories} onClose={() => setDialog(null)} onEdit={(category) => setDialog({ kind: 'category', category })} />
+      )}
       {dialog?.kind === 'category' && (
-        <CategoryDialog onClose={() => setDialog(null)} onSaved={() => run(() => load(filter))} />
+        <CategoryDialog category={dialog.category} onClose={() => setDialog({ kind: 'categories' })} onSaved={() => run(() => load(filter))} />
       )}
     </main>
   )

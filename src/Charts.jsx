@@ -29,6 +29,23 @@ export function Bars({ data, total }) {
   )
 }
 
+/** data: [{ id, name, total, limit }] em centavos; os mais perto do limite primeiro */
+export const Limits = ({ data }) => (
+  <ul className="bars limits">
+    {data.toSorted((a, b) => b.total / b.limit - a.total / a.limit).map((c) => {
+      const over = c.total > c.limit
+      return (
+        <li key={c.id}>
+          <span className="bar-name">{c.name}</span>
+          <span className="meter"><span className={over ? 'over' : ''} style={{ width: `${Math.min(100, (c.total / c.limit) * 100)}%` }} /></span>
+          <span className="bar-value">{money(c.total)} de {money(c.limit)}
+            <small>{over ? `⚠ ${money(c.total - c.limit)} acima do limite` : `${money(c.limit - c.total)} disponíveis`}</small></span>
+        </li>
+      )
+    })}
+  </ul>
+)
+
 function niceTicks(min, max) {
   const raw = (max - min || Math.abs(max) || 100) / 4
   const pow = 10 ** Math.floor(Math.log10(raw))
@@ -98,6 +115,7 @@ export function BalanceLine({ data }) {
 }
 
 const SERIES = [['income', 'Receitas'], ['expense', 'Despesas']]
+const shortSheet = (sheet) => `${monthName(sheet).slice(0, 3)}/${sheet.slice(2, 4)}`
 const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** Coluna com o topo arredondado e a base reta. */
@@ -117,7 +135,6 @@ export function SheetColumns({ data }) {
   const band = (width - L - R) / Math.max(1, data.length)
   const w = Math.min(24, band * 0.35)
   const center = (i) => L + band * (i + 0.5)
-  const short = (sheet) => `${monthName(sheet).slice(0, 3)}/${sheet.slice(2, 4)}`
   const point = data[active]
 
   function onKey(e) {
@@ -154,7 +171,7 @@ export function SheetColumns({ data }) {
                     )}
                   </g>
                 ))}
-                {(band >= 44 || (data.length - 1 - i) % 2 === 0) && <text x={center(i)} y={H - 6} textAnchor="middle">{short(d.sheet)}</text>}
+                {(band >= 44 || (data.length - 1 - i) % 2 === 0) && <text x={center(i)} y={H - 6} textAnchor="middle">{shortSheet(d.sheet)}</text>}
               </g>
             ))}
           </svg>
@@ -182,6 +199,78 @@ export function SheetColumns({ data }) {
           </table>
         </div>
       </details>
+    </>
+  )
+}
+
+/**
+ * Despesas empilhadas por mês, com a receita como linha de referência.
+ * data: [{ sheet, income, expense, [key]: centavos }]; series: [[key, nome]] de baixo para cima
+ */
+export function ForecastColumns({ data, series }) {
+  const [ref, width] = useWidth()
+  const [active, setActive] = useState(null)
+  useEffect(() => setActive(null), [data])
+  const { income } = data[0]
+  const ticks = niceTicks(0, Math.max(income, ...data.map((d) => d.expense)))
+  const top = T + 14
+  const y = (v) => H - B - (v / ticks.at(-1)) * (H - top - B)
+  const band = (width - L - R) / data.length
+  const w = Math.min(24, band * 0.6)
+  const center = (i) => L + band * (i + 0.5)
+  const point = data[active]
+
+  function onKey(e) {
+    const delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+    if (!delta) return
+    e.preventDefault()
+    setActive((a) => Math.min(data.length - 1, Math.max(0, (a ?? 0) + delta)))
+  }
+
+  return (
+    <>
+      <div className="legend">
+        {series.map(([key, name]) => <span key={key}><i className={key} />{name}</span>)}
+        {income > 0 && <span><i className="income-line" />Receitas fixas</span>}
+      </div>
+      <div className="line-chart" ref={ref}>
+        <svg width={width} height={H} tabIndex={0} role="img" aria-label="Despesas previstas por mês; valores na tabela abaixo"
+          onPointerLeave={() => setActive(null)} onKeyDown={onKey}
+          onFocus={() => setActive((a) => a ?? 0)} onBlur={() => setActive(null)}>
+          {ticks.map((v) => (
+            <g key={v}>
+              <line className={v === 0 ? 'axis' : 'grid'} x1={L} x2={width - R} y1={y(v)} y2={y(v)} />
+              <text x={L - 8} y={y(v) + 4} textAnchor="end">{(v / 100).toLocaleString('pt-BR')}</text>
+            </g>
+          ))}
+          {data.map((d, i) => {
+            const parts = series.filter(([key]) => d[key] > 0)
+            let below = 0
+            return (
+              <g key={d.sheet} className={active === i ? 'active' : undefined} onPointerEnter={() => setActive(i)}>
+                <rect x={center(i) - band / 2} y={0} width={band} height={H} fill="transparent" />
+                {parts.map(([key], n) => {
+                  const bottom = y(below) - (n ? 2 : 0) // 2px de respiro entre as partes
+                  below += d[key]
+                  const h = Math.max(1, bottom - y(below))
+                  const x = center(i) - w / 2
+                  return <path key={key} className={key} d={n === parts.length - 1 ? column(x, bottom - h, w, h) : `M${x},${bottom}v${-h}h${w}v${h}Z`} />
+                })}
+                {band >= 60 && d.expense > 0 && <text x={center(i)} y={y(d.expense) - 5} textAnchor="middle">{compact.format(d.expense / 100)}</text>}
+                {(band >= 44 || i % 2 === 0) && <text x={center(i)} y={H - 6} textAnchor="middle">{shortSheet(d.sheet)}</text>}
+              </g>
+            )
+          })}
+          {income > 0 && <line className="income-line" x1={L} x2={width - R} y1={y(income)} y2={y(income)} />}
+        </svg>
+        {point && (
+          <div className="tooltip" role="status" style={{ left: Math.min(Math.max(center(active), 130), width - 130) }}>
+            <span>{monthName(point.sheet)}</span>
+            {series.map(([key, name]) => <div key={key}><i className={key} /><strong>{money(point[key])}</strong> <span>{name}</span></div>)}
+            <div><strong>{money(point.expense)}</strong> <span>Total de despesas</span></div>
+          </div>
+        )}
+      </div>
     </>
   )
 }
