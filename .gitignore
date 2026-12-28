@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Dados financeiros pessoais: nunca versionar
+data/
+*.csv
+*.pdf
+!test/fixtures/*.csv
