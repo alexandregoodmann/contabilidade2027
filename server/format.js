@@ -27,6 +27,13 @@ export function isValidDate(iso) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso
 }
 
+/** Soma meses mantendo o dia, limitado ao último dia do mês. */
+export function addMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number)
+  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10)
+}
+
 export function parseDate(text) {
   const m = /^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/.exec(text.trim())
   const iso = m && `${m[3].length === 2 ? '20' : ''}${m[3]}-${m[2]}-${m[1]}`

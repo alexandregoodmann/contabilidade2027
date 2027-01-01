@@ -22,6 +22,10 @@ export function parseAmount(text) {
 }
 export const amountText = (cents) => (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
 export const day = (iso) => iso.split('-').reverse().join('/')
+export const nextSheet = (sheet) => {
+  const [y, m] = sheet.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
 export function monthName(month) {
   const s = new Date(`${month}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
   return s[0].toUpperCase() + s.slice(1)

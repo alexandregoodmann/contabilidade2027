@@ -2,12 +2,15 @@ export const NO_FILTERS = { search: '', category: '', type: '', status: '', fixe
 
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-/** Filtros vazios não restringem; category 'null' = sem categoria; datas inclusivas. */
-export function filterRows(rows, { search, category, type, status, fixed, from, to }) {
+/**
+ * Filtros vazios não restringem; category 'null' = sem categoria; datas inclusivas.
+ * parents: subcategoria -> principal; filtrar pela principal traz também as subcategorias.
+ */
+export function filterRows(rows, { search, category, type, status, fixed, from, to }, parents = new Map()) {
   const term = plain(search.trim())
   return rows.filter((t) =>
     (!term || plain(t.description).includes(term)) &&
-    (!category || String(t.category_id) === category) &&
+    (!category || String(t.category_id) === category || String(parents.get(t.category_id)) === category) &&
     (!type || (type === 'income') === (t.amount > 0)) &&
     (!status || t.status === status) &&
     (!fixed || String(t.fixed) === fixed) &&

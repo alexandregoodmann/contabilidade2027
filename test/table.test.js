@@ -38,3 +38,9 @@ test('filtros se combinam; vazios não restringem', () => {
   assert.deepEqual(found({ from: '2027-01-10', to: '2027-01-20' }), [2, 3])
   assert.deepEqual(found({ fixed: '1', type: 'income' }), [3])
 })
+
+test('filtrar pela categoria principal traz as subcategorias', () => {
+  const rows = [row(1, { category_id: 1 }), row(2, { category_id: 2 }), row(3, { category_id: null }), row(4, { category_id: 3 })]
+  const found = (category) => filterRows(rows, { ...NO_FILTERS, category }, new Map([[2, 1]])).map((t) => t.id)
+  assert.deepEqual([found('1'), found('2'), found('null')], [[1, 2], [2], [3]])
+})

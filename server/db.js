@@ -122,6 +122,22 @@ const MIGRATIONS = [
   (db) => {
     db.exec('ALTER TABLE categories ADD COLUMN monthly_limit INTEGER CHECK (monthly_limit > 0)')
   },
+
+  // Subcategorias (um nível) e lançamentos gerados a partir dos fixos da planilha anterior
+  (db) => {
+    db.exec(`
+      ALTER TABLE categories ADD COLUMN parent_id INTEGER REFERENCES categories(id);
+      ALTER TABLE transactions ADD COLUMN generated INTEGER NOT NULL DEFAULT 0 CHECK (generated IN (0, 1));
+    `)
+  },
+
+  // opening = 1: saldo anterior da conta, fora dos totais; no máximo um por conta e planilha
+  (db) => {
+    db.exec(`
+      ALTER TABLE transactions ADD COLUMN opening INTEGER NOT NULL DEFAULT 0 CHECK (opening IN (0, 1));
+      CREATE UNIQUE INDEX one_opening ON transactions (account_id, sheet) WHERE opening = 1;
+    `)
+  },
 ]
 
 export function openDb(path) {

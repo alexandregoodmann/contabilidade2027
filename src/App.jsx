@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, money, monthName } from './api.js'
-import { Dashboard } from './Dashboard.jsx'
+import { api, money, monthName, nextSheet } from './api.js'
+import { Dashboard, SummaryTiles } from './Dashboard.jsx'
 import { AccountDialog, AccountsDialog, CategoriesDialog, CategoryDialog, EntryDialog, ImportDialog } from './Dialogs.jsx'
 import { Forecast } from './Forecast.jsx'
 import { Transactions } from './Transactions.jsx'
+import { Icon } from './shared.jsx'
 import { NO_FILTERS } from './table.js'
 
 const PAGES = { '#/': 'Dashboard', '#/lancamentos': 'Lançamentos', '#/previsao': 'Previsão' }
@@ -20,7 +21,7 @@ export default function App() {
   const [filters, setFilters] = useState(NO_FILTERS) // só da página Lançamentos
   const [sort, setSort] = useState({ column: 'date', desc: true })
   const [notice, setNotice] = useState(null) // { text, error?, action? }
-  const [dialog, setDialog] = useState(null) // { kind, file?, account?, category? }
+  const [dialog, setDialog] = useState(null) // { kind, file?, account?, category?, entry? }
   const latest = useRef(0)
 
   const load = useCallback(async (selected) => {
@@ -59,6 +60,7 @@ export default function App() {
     setNotice({
       text: [`${r.imported} lançamentos importados em "${account.name}", planilha ${monthName(sheet)}. ${r.duplicates} já existiam` +
         (r.moved ? `, ${r.moved} deles movidos para esta planilha.` : '.'),
+        ...(r.replaced ? [`${r.replaced} lançamento(s) gerados dos fixos foram trocados pelos reais.`] : []),
         ...r.warnings.map((w) => `Atenção: ${w}`)].join(' '),
     })
   })
@@ -86,17 +88,54 @@ export default function App() {
     setNotice(null)
   })
 
+  /** Recarrega mantendo os filtros; se a planilha ficou vazia, vai para a mais recente. */
+  const reload = async () => {
+    const left = await api('GET', '/sheets')
+    const { sheet } = filter
+    await load({ ...filter, sheet: !sheet || left.includes(sheet) ? sheet : left[0] ?? '' })
+  }
+
+  const edited = (entry, sheet) => run(async () => {
+    await reload()
+    setNotice(sheet === entry.sheet ? null : { text: `Lançamento movido para a planilha ${monthName(sheet)}.` })
+  })
+
   const remove = (t) => {
     if (!confirm(`Excluir "${t.description}" de ${money(t.amount)}?`)) return
     run(async () => {
       await api('DELETE', `/transactions/${t.id}`)
-      const left = await api('GET', '/sheets')
-      const { sheet } = filter
-      await load({ ...filter, sheet: !sheet || left.includes(sheet) ? sheet : left[0] ?? '' })
+      await reload()
     })
   }
 
+  const generateNext = () => run(async () => {
+    const r = await api('POST', `/sheets/${filter.sheet}/next`)
+    await show(r.sheet)
+    setNotice({
+      text: `${r.created} lançamentos fixos criados como pendentes em ${monthName(r.sheet)}.` +
+        (r.present ? ` ${r.present} já estavam lá.` : '') +
+        (r.opening === null ? '' : ` Saldo anterior: ${money(r.opening)}.`) + ' Ao importar o extrato ou a fatura, eles são trocados pelos reais.',
+    })
+  })
+
+  const removeSheet = () => run(async () => {
+    const { sheet } = filter
+    const all = await api('GET', `/transactions?${new URLSearchParams({ sheet })}`)
+    const manual = all.filter((t) => t.manual).length
+    if (!confirm(`Excluir a planilha ${monthName(sheet)}?\n\n${all.length} lançamento(s) de todas as contas serão apagados` +
+      (manual ? `, ${manual} deles criados no app e que nenhum arquivo traz de volta` : '') + '. Não é possível desfazer.')) return
+    const { deleted } = await api('DELETE', `/sheets/${sheet}`)
+    await show((await api('GET', '/sheets'))[0] ?? '')
+    setNotice({ text: `Planilha ${monthName(sheet)} excluída, com ${deleted} lançamento(s).` })
+  })
+
   if (!sheets) return <main>{notice ? <Notice notice={notice} /> : <p className="muted">Carregando…</p>}</main>
+
+  // sheets vem da mais nova para a mais antiga; em "Todas as planilhas" não há vizinhas
+  const position = sheets.indexOf(filter.sheet)
+  const older = position < 0 ? undefined : sheets[position + 1]
+  const newer = sheets[position - 1]
+  const goTo = (sheet) => run(() => load({ ...filter, sheet }))
 
   return (
     <main>
@@ -134,23 +173,37 @@ export default function App() {
       ) : (
         <>
           <div className="filters">
-            <label>Planilha
-              <select value={filter.sheet} onChange={(e) => run(() => load({ ...filter, sheet: e.target.value }))}>
-                {sheets.map((s) => <option key={s} value={s}>{monthName(s)}</option>)}
-                <option value="">Todas as planilhas</option>
-              </select>
-            </label>
+            <div className="sheet-nav">
+              <SheetArrow label="Planilha anterior" path="m15 5-7 7 7 7" sheet={older} onGo={goTo} />
+              <label>Planilha
+                <select value={filter.sheet} onChange={(e) => goTo(e.target.value)}>
+                  {sheets.map((s) => <option key={s} value={s}>{monthName(s)}</option>)}
+                  <option value="">Todas as planilhas</option>
+                </select>
+              </label>
+              <SheetArrow label="Próxima planilha" path="m9 5 7 7-7 7" sheet={newer} onGo={goTo} />
+            </div>
             <label>Conta
               <select value={filter.account} onChange={(e) => run(() => load({ ...filter, account: e.target.value }))}>
                 <option value="">Todas as contas</option>
                 {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </label>
+            {filter.sheet && (
+              <>
+                <button onClick={generateNext} title="Copia os lançamentos fixos de todas as contas, como pendentes, e leva o saldo do banco como saldo anterior">
+                  Gerar {monthName(nextSheet(filter.sheet))} com os fixos
+                </button>
+                <button className="danger" onClick={removeSheet}>Excluir planilha</button>
+              </>
+            )}
           </div>
+
+          <SummaryTiles summary={summary} />
 
           {page === '#/' ? <Dashboard summary={summary} categories={categories} filter={filter} /> : (
             <Transactions {...{ transactions, accounts, categories, filters, sort }} onFilters={setFilters} onSort={setSort}
-              onUpdate={update} onCategorize={categorize} onRemove={remove} />
+              onUpdate={update} onCategorize={categorize} onEdit={(entry) => setDialog({ kind: 'edit', entry })} onRemove={remove} />
           )}
         </>
       )}
@@ -168,15 +221,25 @@ export default function App() {
         <EntryDialog accounts={accounts} account={filter.account} sheet={filter.sheet} categories={categories} onClose={() => setDialog(null)}
           onSaved={(sheet) => run(() => show(sheet))} />
       )}
+      {dialog?.kind === 'edit' && (
+        <EntryDialog entry={dialog.entry} accounts={accounts} categories={categories} onClose={() => setDialog(null)}
+          onSaved={(sheet) => edited(dialog.entry, sheet)} />
+      )}
       {dialog?.kind === 'categories' && (
         <CategoriesDialog categories={categories} onClose={() => setDialog(null)} onEdit={(category) => setDialog({ kind: 'category', category })} />
       )}
       {dialog?.kind === 'category' && (
-        <CategoryDialog category={dialog.category} onClose={() => setDialog({ kind: 'categories' })} onSaved={() => run(() => load(filter))} />
+        <CategoryDialog category={dialog.category} categories={categories} onClose={() => setDialog({ kind: 'categories' })} onSaved={() => run(() => load(filter))} />
       )}
     </main>
   )
 }
+
+const SheetArrow = ({ label, path, sheet, onGo }) => (
+  <button className="icon" aria-label={label} title={sheet ? `${label}: ${monthName(sheet)}` : label} disabled={!sheet} onClick={() => onGo(sheet)}>
+    <Icon><path d={path} /></Icon>
+  </button>
+)
 
 const Notice = ({ notice, onClose }) => (
   <div className={`notice ${notice.error ? 'error' : ''}`} role={notice.error ? 'alert' : 'status'}>

@@ -3,7 +3,8 @@ import { api, money, monthName } from './api.js'
 import { ForecastColumns } from './Charts.jsx'
 import { Card, Tile } from './Dashboard.jsx'
 
-const SERIES = [['fixed', 'Gastos fixos'], ['installments', 'Parcelas'], ['card', 'Outras compras no cartão (média)']]
+// A ordem é a da pilha e evita cores vizinhas que se confundem; ver style.css
+const SERIES = [['card', 'Outras compras no cartão (média)'], ['fixed', 'Gastos fixos'], ['installments', 'Parcelas'], ['other', 'Outros já lançados']]
 
 /** revision muda quando os lançamentos são recarregados */
 export function Forecast({ sheets, revision }) {
@@ -51,14 +52,14 @@ export function Forecast({ sheets, revision }) {
 
       <div className="tiles">
         <Tile label="Despesas em 12 meses" value={money(total('expense'))} note={`média de ${money(Math.round(total('expense') / months.length))} por mês`} />
-        <Tile label="Receitas fixas em 12 meses" value={money(total('income'))} />
+        <Tile label="Receitas em 12 meses" value={money(total('income'))} />
         <Tile label="Resultado em 12 meses" value={money(accumulated)} note={accumulated < 0 ? 'Faltaria dinheiro' : 'Antes dos gastos variáveis fora do cartão'} />
         <Tile label="Parcelas a pagar" value={money(total('installments'))}
           note={installments.length ? `a última em ${monthName(installments[0].last)}` : 'nenhuma parcela em aberto'} />
       </div>
 
       <Card title="Despesas previstas por mês (R$)"
-        note="Repete os lançamentos marcados como Fixo e segue as parcelas até a última. Não inclui gastos variáveis fora do cartão nem lançamentos já feitos em planilhas futuras.">
+        note="Repete os lançamentos marcados como Fixo e segue as parcelas até a última. Nas planilhas que já existem, usa o que está lançado nelas. Não estima gastos variáveis fora do cartão.">
         <ForecastColumns data={months} series={series} />
       </Card>
 
@@ -67,7 +68,7 @@ export function Forecast({ sheets, revision }) {
           <table>
             <thead>
               <tr>
-                <th>Planilha</th><th className="num">Receitas fixas</th>
+                <th>Planilha</th><th className="num">Receitas</th>
                 {series.map(([key, name]) => <th key={key} className="num">{name}</th>)}
                 <th className="num">Total de despesas</th><th className="num">Resultado</th><th className="num">Acumulado</th>
               </tr>
@@ -75,7 +76,7 @@ export function Forecast({ sheets, revision }) {
             <tbody>
               {months.map((m) => (
                 <tr key={m.sheet}>
-                  <td className="nowrap">{monthName(m.sheet)}</td><td className="num">{money(m.income)}</td>
+                  <td className="nowrap">{monthName(m.sheet)}{m.exists && <small className="exists">com lançamentos</small>}</td><td className="num">{money(m.income)}</td>
                   {series.map(([key]) => <td key={key} className="num">{money(m[key])}</td>)}
                   <td className="num">{money(m.expense)}</td><td className="num">{money(m.net)}</td><td className="num">{money(m.accumulated)}</td>
                 </tr>

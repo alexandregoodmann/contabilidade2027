@@ -1,11 +1,12 @@
 import { day, money } from './api.js'
-import { CategoryOptions, STATUS } from './shared.jsx'
+import { CategoryOptions, Icon, STATUS } from './shared.jsx'
 import { NO_FILTERS, filterRows, sortRows } from './table.js'
 
-export function Transactions({ transactions, accounts, categories, filters, onFilters, sort, onSort, onUpdate, onCategorize, onRemove }) {
+export function Transactions({ transactions, accounts, categories, filters, onFilters, sort, onSort, onUpdate, onCategorize, onEdit, onRemove }) {
   const accountName = new Map(accounts.map((a) => [a.id, a.name]))
-  const categoryName = new Map(categories.map((c) => [c.id, c.name]))
-  const visible = sortRows(filterRows(transactions, filters), sort, { account: accountName, category: categoryName })
+  const categoryName = new Map(categories.map((c) => [c.id, c.label]))
+  const parents = new Map(categories.filter((c) => c.parent_id).map((c) => [c.id, c.parent_id]))
+  const visible = sortRows(filterRows(transactions, filters, parents), sort, { account: accountName, category: categoryName })
   const header = (column, label, className) => (
     <SortHeader {...{ column, label, className, sort }} onSort={() =>
       onSort({ column, desc: sort.column === column ? !sort.desc : false })} />
@@ -42,43 +43,49 @@ export function Transactions({ transactions, accounts, categories, filters, onFi
         <table>
           <thead>
             <tr>
-              {header('status', 'Status')}
-              {header('fixed', 'Fixo')}
               {header('date', 'Data')}
               {header('account', 'Conta')}
               {header('description', 'Descrição')}
               {header('category', 'Categoria')}
               {header('amount', 'Valor', 'num')}
-              <th />
+              {header('fixed', 'Fixo', 'center')}
+              {header('status', 'Status', 'center')}
+              <th className="center">Ações</th>
             </tr>
           </thead>
           <tbody>
             {visible.map((t) => (
               <tr key={t.id}>
-                <td className="center">
+                <td className="nowrap">{day(t.date)}</td>
+                <td className="nowrap">{accountName.get(t.account_id)}</td>
+                <td>{t.description}</td>
+                {/* o saldo anterior não é receita nem despesa: sem categoria, fixo ou status */}
+                <td>{t.opening ? <span className="muted">Fora dos totais</span> : (
+                  <select aria-label={`Categoria de ${t.description}`} value={t.category_id ?? ''} onChange={(e) => onCategorize(t, e.target.value)}>
+                    <option value="">Sem categoria</option>
+                    <CategoryOptions categories={categories} />
+                  </select>
+                )}</td>
+                <td className={`num ${t.amount > 0 ? 'positive' : ''}`}>{t.amount > 0 ? '+' : ''}{money(t.amount)}</td>
+                <td className="center">{!t.opening && (
+                  <button className={`icon ${t.fixed ? 'fixed' : ''}`} aria-label={`Fixo: ${t.description}`} aria-pressed={!!t.fixed}
+                    title={`${t.fixed ? 'Fixo' : 'Não fixo'} (clique para mudar)`} onClick={() => onUpdate(t, { fixed: !t.fixed })}>
+                    <PinIcon filled={!!t.fixed} />
+                  </button>
+                )}</td>
+                <td className="center">{!t.opening && (
                   <button className={`icon ${t.status}`} aria-label={`${STATUS[t.status]}: ${t.description}`}
                     title={`${STATUS[t.status]} (clique para mudar)`}
                     onClick={() => onUpdate(t, { status: t.status === 'done' ? 'pending' : 'done' })}>
                     <StatusIcon status={t.status} />
                   </button>
+                )}</td>
+                <td className="num">
+                  {!t.opening && (
+                    <button className="icon" aria-label={`Editar ${t.description}`} title="Editar" onClick={() => onEdit(t)}><EditIcon /></button>
+                  )}
+                  <button className="icon delete" aria-label={`Excluir ${t.description}`} title="Excluir" onClick={() => onRemove(t)}><TrashIcon /></button>
                 </td>
-                <td className="center">
-                  <button className={`icon ${t.fixed ? 'fixed' : ''}`} aria-label={`Fixo: ${t.description}`} aria-pressed={!!t.fixed}
-                    title={`${t.fixed ? 'Fixo' : 'Não fixo'} (clique para mudar)`} onClick={() => onUpdate(t, { fixed: !t.fixed })}>
-                    <PinIcon filled={!!t.fixed} />
-                  </button>
-                </td>
-                <td className="nowrap">{day(t.date)}</td>
-                <td className="nowrap">{accountName.get(t.account_id)}</td>
-                <td>{t.description}</td>
-                <td>
-                  <select aria-label={`Categoria de ${t.description}`} value={t.category_id ?? ''} onChange={(e) => onCategorize(t, e.target.value)}>
-                    <option value="">Sem categoria</option>
-                    <CategoryOptions categories={categories} />
-                  </select>
-                </td>
-                <td className={`num ${t.amount > 0 ? 'positive' : ''}`}>{t.amount > 0 ? '+' : ''}{money(t.amount)}</td>
-                <td><button className="ghost" aria-label={`Excluir ${t.description}`} onClick={() => onRemove(t)}>Excluir</button></td>
               </tr>
             ))}
           </tbody>
@@ -89,10 +96,8 @@ export function Transactions({ transactions, accounts, categories, filters, onFi
   )
 }
 
-const Icon = ({ children }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-)
+const EditIcon = () => <Icon><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13 7 4 4" /></Icon>
+const TrashIcon = () => <Icon><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></Icon>
 const StatusIcon = ({ status }) => (
   <Icon><circle cx="12" cy="12" r="9" /><path d={status === 'done' ? 'm8 12.5 2.7 2.7L16 9.5' : 'M12 7v5l3 2'} /></Icon>
 )

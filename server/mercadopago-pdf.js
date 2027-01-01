@@ -1,15 +1,8 @@
 // Fatura do cartão Mercado Pago em PDF (tem texto, não precisa de OCR).
-import { ImportError, isValidDate, normalize, parseDate, parseMoney } from './format.js'
+import { ImportError, addMonths, isValidDate, normalize, parseDate, parseMoney } from './format.js'
 
 const MONEY = /^-?\s*R\$\s*-?[\d.]+,\d{2}$/
 const CREDIT = /^(PAGAMENTO|ESTORNO|CREDITO|DEVOLUCAO|REEMBOLSO|CANCELAMENTO)/
-
-/** Soma meses mantendo o dia, limitado ao último dia do mês. */
-function addMonths(iso, n) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate()
-  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10)
-}
 
 /**
  * A fatura traz só dia/mês, e toda parcela repete a data da compra. A parcela k

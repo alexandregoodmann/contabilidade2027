@@ -12,14 +12,14 @@ function useWidth() {
   return [ref, width]
 }
 
-/** data: [{ id, name, total }] em centavos */
+/** data: [{ id, name, total, subs? }] em centavos; subs são partes do total, na mesma escala */
 export function Bars({ data, total }) {
   if (!total) return <p className="muted">Nenhuma despesa no período.</p>
   const max = Math.max(...data.map((d) => d.total))
   return (
     <ul className="bars">
-      {data.map((c) => (
-        <li key={c.id ?? 'none'} title={`${c.name}: ${money(c.total)} (${Math.round((c.total / total) * 100)}% das despesas)`}>
+      {data.flatMap((c) => [c, ...(c.subs ?? []).map((s) => ({ ...s, sub: true }))]).map((c) => (
+        <li key={c.id ?? 'none'} className={c.sub ? 'sub' : undefined} title={`${c.name}: ${money(c.total)} (${Math.round((c.total / total) * 100)}% das despesas)`}>
           <span className="bar-name">{c.name}</span>
           <span className="bar-track">{c.total > 0 && <span className="bar" style={{ width: `${(c.total / max) * 100}%` }} />}</span>
           <span className="bar-value">{money(c.total)}</span>
@@ -204,15 +204,15 @@ export function SheetColumns({ data }) {
 }
 
 /**
- * Despesas empilhadas por mês, com a receita como linha de referência.
+ * Despesas empilhadas por mês, com a receita de cada mês como linha em degraus.
  * data: [{ sheet, income, expense, [key]: centavos }]; series: [[key, nome]] de baixo para cima
  */
 export function ForecastColumns({ data, series }) {
   const [ref, width] = useWidth()
   const [active, setActive] = useState(null)
   useEffect(() => setActive(null), [data])
-  const { income } = data[0]
-  const ticks = niceTicks(0, Math.max(income, ...data.map((d) => d.expense)))
+  const hasIncome = data.some((d) => d.income > 0)
+  const ticks = niceTicks(0, Math.max(0, ...data.flatMap((d) => [d.income, d.expense])))
   const top = T + 14
   const y = (v) => H - B - (v / ticks.at(-1)) * (H - top - B)
   const band = (width - L - R) / data.length
@@ -231,7 +231,7 @@ export function ForecastColumns({ data, series }) {
     <>
       <div className="legend">
         {series.map(([key, name]) => <span key={key}><i className={key} />{name}</span>)}
-        {income > 0 && <span><i className="income-line" />Receitas fixas</span>}
+        {hasIncome && <span><i className="income-line" />Receitas</span>}
       </div>
       <div className="line-chart" ref={ref}>
         <svg width={width} height={H} tabIndex={0} role="img" aria-label="Despesas previstas por mês; valores na tabela abaixo"
@@ -261,13 +261,14 @@ export function ForecastColumns({ data, series }) {
               </g>
             )
           })}
-          {income > 0 && <line className="income-line" x1={L} x2={width - R} y1={y(income)} y2={y(income)} />}
+          {hasIncome && <path className="income-line" d={`M${L},${y(data[0].income)}` + data.map((d, i) => `V${y(d.income)}H${L + band * (i + 1)}`).join('')} />}
         </svg>
         {point && (
           <div className="tooltip" role="status" style={{ left: Math.min(Math.max(center(active), 130), width - 130) }}>
             <span>{monthName(point.sheet)}</span>
             {series.map(([key, name]) => <div key={key}><i className={key} /><strong>{money(point[key])}</strong> <span>{name}</span></div>)}
             <div><strong>{money(point.expense)}</strong> <span>Total de despesas</span></div>
+            <div><strong>{money(point.income)}</strong> <span>Receitas</span></div>
           </div>
         )}
       </div>

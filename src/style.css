@@ -26,7 +26,7 @@ header { justify-content: space-between; }
 button, .button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; }
 button, .button { cursor: pointer; }
 button:hover, .button:hover { border-color: var(--ink-2); }
-button:disabled { opacity: .5; cursor: default; }
+:is(button, input, select):disabled { opacity: .5; cursor: default; }
 .primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .ghost { border-color: transparent; background: none; color: var(--ink-2); padding: 4px 8px; }
 :focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -93,6 +93,9 @@ dialog { max-height: 94vh; overflow-y: auto; }
 .icon.done { color: var(--good); }
 .icon.pending { color: light-dark(#9a5b00, #fbb315); }
 .icon.fixed { color: var(--accent); }
+.icon.delete:hover { color: var(--critical); }
+.sheet-nav { display: flex; align-items: end; gap: 4px; }
+.sheet-nav .icon { min-height: 36px; align-items: center; }
 .sort { display: inline-flex; gap: 4px; padding: 2px 0; border: 0; background: none; color: inherit; font-weight: inherit; white-space: nowrap; }
 .sort:hover { color: var(--ink); }
 .sort span { width: 10px; font-size: 10px; align-self: center; }
@@ -131,14 +134,26 @@ summary { cursor: pointer; color: var(--ink-2); }
 }
 
 /* Previsão: cores próprias, porque azul e laranja já são receita e despesa */
-:root { --fixed: light-dark(#00b894, #00a888); --installments: light-dark(#f2a600, #d28e05); --card: light-dark(#ee7fac, #e24d8b); }
+/* rosa e verde se confundem no daltonismo; os fixos, sempre presentes, ficam entre eles na pilha */
+:root { --fixed: light-dark(#6a4ce2, #9887ef); --installments: light-dark(#f2a600, #d28e05); --card: light-dark(#ee7fac, #e24d8b); --other: light-dark(#00b894, #00a888); }
 path.fixed { fill: var(--fixed); }
 path.installments { fill: var(--installments); }
+path.other { fill: var(--other); }
+i.other { background: var(--other); }
 path.card { fill: var(--card); }
 i.fixed { background: var(--fixed); }
 i.installments { background: var(--installments); }
 .legend i.card, .tooltip i.card { background: var(--card); border: 0; padding: 0; }
-line.income-line { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+path.income-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .legend i.income-line { height: 0; border-top: 2px dashed var(--ink); border-radius: 0; width: 16px; vertical-align: middle; }
 .legend { flex-wrap: wrap; }
 .filters .check { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+
+.danger { color: var(--critical); }
+.sub .bar-name { padding-left: 16px; color: var(--ink-2); }
+.sub .bar { height: 8px; opacity: .6; }
+.accounts .sub { padding-left: 20px; }
+.row-actions { display: flex; gap: 4px; flex: none; }
+.filters > button { min-height: 36px; }
+
+.exists { display: block; }

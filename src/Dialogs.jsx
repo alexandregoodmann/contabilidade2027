@@ -56,9 +56,9 @@ function FormDialog({ title, submit: submitLabel = 'Salvar', busyLabel = 'Salvan
 
 const ACCOUNT_TYPES = { bank: 'Conta bancária', card: 'Cartão de crédito' }
 
-const AccountSelect = ({ accounts, defaultValue }) => (
+const AccountSelect = ({ accounts, defaultValue, disabled }) => (
   <label>Conta
-    <select name="account" defaultValue={defaultValue} required>
+    <select name="account" defaultValue={defaultValue} disabled={disabled} required>
       <option value="" disabled>Escolha a conta</option>
       {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({ACCOUNT_TYPES[a.type].toLowerCase()})</option>)}
     </select>
@@ -114,26 +114,32 @@ export const AccountDialog = ({ account, onClose, onSaved }) => (
   </FormDialog>
 )
 
-export function EntryDialog({ accounts, account, sheet, categories, onClose, onSaved }) {
+/** Sem entry, cria. Num importado, conta, tipo, data e valor são os do banco e ficam travados. */
+export function EntryDialog({ entry, accounts, account, sheet, categories, onClose, onSaved }) {
+  const locked = !!entry && !entry.manual
   return (
-    <FormDialog title="Novo lançamento" onClose={onClose} onSubmit={async (f) => {
-      const cents = parseAmount(f.get('amount'))
-      await api('POST', '/transactions', {
-        account_id: Number(f.get('account')), sheet: sheetFrom(f), status: f.get('status'), fixed: f.has('fixed'), date: f.get('date'), description: f.get('description'),
-        amount: f.get('type') === 'expense' ? -cents : cents,
+    <FormDialog title={entry ? 'Editar lançamento' : 'Novo lançamento'} onClose={onClose} onSubmit={async (f) => {
+      const body = {
+        sheet: sheetFrom(f), status: f.get('status'), fixed: f.has('fixed'), description: f.get('description'),
         category_id: f.get('category') ? Number(f.get('category')) : null,
-      })
-      onSaved(sheetFrom(f))
+      }
+      if (!locked) {
+        const cents = parseAmount(f.get('amount'))
+        Object.assign(body, { account_id: Number(f.get('account')), date: f.get('date'), amount: f.get('type') === 'expense' ? -cents : cents })
+      }
+      await (entry ? api('PATCH', `/transactions/${entry.id}`, body) : api('POST', '/transactions', body))
+      onSaved(body.sheet)
     }}>
-      <AccountSelect accounts={accounts} defaultValue={account || (accounts.length === 1 ? accounts[0].id : '')} />
-      <SheetFields sheet={sheet || today().slice(0, 7)} />
-      <label>Tipo<select name="type"><option value="expense">Despesa</option><option value="income">Receita</option></select></label>
-      <label>Data<input type="date" name="date" defaultValue={today()} required /></label>
-      <label>Descrição<input name="description" required /></label>
-      <label>Valor (R$)<input name="amount" inputMode="decimal" placeholder="0,00" required /></label>
-      <label>Categoria<select name="category"><option value="">Sem categoria</option><CategoryOptions categories={categories} /></select></label>
-      <label>Status<select name="status"><option value="done">{STATUS.done}</option><option value="pending">{STATUS.pending}</option></select></label>
-      <label className="check"><input type="checkbox" name="fixed" /> Fixo</label>
+      {locked && <small>Lançamento importado: conta, tipo, data e valor vêm do arquivo e não podem ser alterados.</small>}
+      <AccountSelect accounts={accounts} disabled={locked} defaultValue={entry?.account_id ?? (account || (accounts.length === 1 ? accounts[0].id : ''))} />
+      <SheetFields sheet={entry?.sheet ?? (sheet || today().slice(0, 7))} />
+      <label>Tipo<select name="type" disabled={locked} defaultValue={entry?.amount > 0 ? 'income' : 'expense'}><option value="expense">Despesa</option><option value="income">Receita</option></select></label>
+      <label>Data<input type="date" name="date" disabled={locked} defaultValue={entry?.date ?? today()} required /></label>
+      <label>Descrição<input name="description" defaultValue={entry?.description} required /></label>
+      <label>Valor (R$)<input name="amount" inputMode="decimal" placeholder="0,00" disabled={locked} defaultValue={entry && amountText(Math.abs(entry.amount))} required /></label>
+      <label>Categoria<select name="category" defaultValue={entry?.category_id ?? ''}><option value="">Sem categoria</option><CategoryOptions categories={categories} /></select></label>
+      <label>Status<select name="status" defaultValue={entry?.status ?? 'done'}><option value="done">{STATUS.done}</option><option value="pending">{STATUS.pending}</option></select></label>
+      <label className="check"><input type="checkbox" name="fixed" defaultChecked={!!entry?.fixed} /> Fixo</label>
     </FormDialog>
   )
 }
@@ -143,9 +149,12 @@ export const CategoriesDialog = ({ categories, onClose, onEdit }) => (
     <h2>Categorias</h2>
     <ul className="accounts">
       {categories.map((c) => (
-        <li key={c.id}>
+        <li key={c.id} className={c.parent_id ? 'sub' : undefined}>
           <span>{c.name}<small>{c.ignored ? 'Fora dos totais' : c.monthly_limit ? `Limite de ${money(c.monthly_limit)} por mês` : 'Sem limite'}</small></span>
-          <button aria-label={`Editar ${c.name}`} onClick={() => onEdit(c)}>Editar</button>
+          <span className="row-actions">
+            {!c.parent_id && <button className="ghost" aria-label={`Nova subcategoria de ${c.name}`} onClick={() => onEdit({ parent_id: c.id })}>+ Sub</button>}
+            <button aria-label={`Editar ${c.name}`} onClick={() => onEdit(c)}>Editar</button>
+          </span>
         </li>
       ))}
     </ul>
@@ -156,18 +165,38 @@ export const CategoriesDialog = ({ categories, onClose, onEdit }) => (
   </Modal>
 )
 
-export const CategoryDialog = ({ category, onClose, onSaved }) => (
-  <FormDialog title={category ? 'Editar categoria' : 'Nova categoria'} onClose={onClose} onSubmit={async (f) => {
-    const limit = f.get('limit').trim()
-    const body = { name: f.get('name'), ignored: f.has('ignored'), monthly_limit: limit ? parseAmount(limit) : null }
-    await (category ? api('PUT', `/categories/${category.id}`, body) : api('POST', '/categories', body))
-    onSaved()
-  }}>
-    <label>Nome<input name="name" maxLength={60} defaultValue={category?.name} required /></label>
-    <label>Limite por mês (R$)
-      <input name="limit" inputMode="decimal" placeholder="Sem limite" defaultValue={category?.monthly_limit ? amountText(category.monthly_limit) : ''} />
-    </label>
-    <label className="check"><input type="checkbox" name="ignored" defaultChecked={!!category?.ignored} /> Fora dos totais</label>
-    <small>Use “fora dos totais” para transferências entre contas próprias e pagamento de fatura. O limite não se aplica a essas categorias.</small>
-  </FormDialog>
-)
+/** category sem id = nova; pode vir só com parent_id, para criar uma subcategoria */
+export function CategoryDialog({ category, categories, onClose, onSaved }) {
+  const [parent, setParent] = useState(String(category?.parent_id ?? ''))
+  const hasSubs = !!category?.id && categories.some((c) => c.parent_id === category.id)
+  return (
+    <FormDialog title={category?.id ? 'Editar categoria' : 'Nova categoria'} onClose={onClose} onSubmit={async (f) => {
+      const limit = f.get('limit').trim()
+      const body = {
+        name: f.get('name'), ignored: f.has('ignored'), monthly_limit: limit ? parseAmount(limit) : null,
+        parent_id: parent ? Number(parent) : null,
+      }
+      await (category?.id ? api('PUT', `/categories/${category.id}`, body) : api('POST', '/categories', body))
+      onSaved()
+    }}>
+      <label>Nome<input name="name" maxLength={60} defaultValue={category?.name} required /></label>
+      <label>Subcategoria de
+        <select value={parent} disabled={hasSubs} onChange={(e) => setParent(e.target.value)}>
+          <option value="">Nenhuma (categoria principal)</option>
+          {categories.filter((c) => !c.parent_id && c.id !== category?.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      {hasSubs && <small>Esta categoria tem subcategorias, por isso não pode ser uma.</small>}
+      <label>Limite por mês (R$)
+        <input name="limit" inputMode="decimal" placeholder="Sem limite" defaultValue={category?.monthly_limit ? amountText(category.monthly_limit) : ''} />
+      </label>
+      {!parent && <small>O limite de uma categoria principal inclui os gastos das subcategorias.</small>}
+      {parent ? <small>A subcategoria segue a principal quanto a ficar fora dos totais.</small> : (
+        <>
+          <label className="check"><input type="checkbox" name="ignored" defaultChecked={!!category?.ignored} /> Fora dos totais</label>
+          <small>Use “fora dos totais” para transferências entre contas próprias e pagamento de fatura. O limite não se aplica a essas categorias.</small>
+        </>
+      )}
+    </FormDialog>
+  )
+}
